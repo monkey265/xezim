@@ -1963,6 +1963,27 @@ pub(super) fn vpi_str_scratch(s: &str) -> *mut libc::c_char {
     })
 }
 
+/// Earliest time (global simulation ticks) strictly after now at which the scheduler has work;
+/// `u64::MAX` when there is none. Meant for `cbReadOnlySynch`, where nothing is left at the current time
+/// (a callback due now is the caller's own). mixsim extension: standard VPI has no such query.
+#[unsafe(no_mangle)]
+pub extern "C" fn xezim_next_sim_time() -> u64 {
+    try_active_sim("xezim_next_sim_time", |sim| {
+        [
+            sim.event_queue.next_time(),
+            sim.clock_generators.iter().map(|c| c.next_toggle_time).min(),
+            sim.next_delayed_time(),
+            sim.next_timer_time(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|&t| t > sim.time)
+        .min()
+        .unwrap_or(u64::MAX)
+    })
+    .unwrap_or(u64::MAX)
+}
+
 /// Read the current simulation time.
 ///
 /// For a pending `vpiSchedEvent`, xezim returns the due time in global
